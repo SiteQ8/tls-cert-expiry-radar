@@ -1255,6 +1255,17 @@ a:hover {
 }
 
 /* Stats Section */
+.demo-note {
+  margin: 0 0 var(--space-16);
+  padding: var(--space-8) var(--space-12);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-base);
+  background: var(--color-secondary);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .stats {
   padding: var(--space-32) 0;
   background: var(--color-surface);

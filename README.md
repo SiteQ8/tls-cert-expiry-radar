@@ -38,6 +38,10 @@ A **zero-install**, **browser-first** web application that continuously discover
 
 Visit **[https://SiteQ8.github.io/tls-cert-expiry-radar](https://SiteQ8.github.io/tls-cert-expiry-radar)** to explore the interactive demo with sample data.
 
+## Demo data
+
+The certificates, counts, map and timeline on the demo page are hardcoded samples that only show how the tool works, and the quick scanner there returns random values rather than real lookups. Every brand, domain and organisation in them is fictional.
+
 ### Run Locally
 
 ```bash
