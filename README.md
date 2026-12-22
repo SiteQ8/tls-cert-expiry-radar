@@ -93,7 +93,7 @@ node --test
 
 TLS Cert Expiry Radar is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). When the CA/Browser Forum moves a date or a length, the table on the page is corrected first and the figures in the chapter on cryptography follow. It adds:
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). The table on this page follows the dates of the CA/Browser Forum, and Exercise 7.3, lifetimes and automation, follows the table. It adds:
 
 - What the cut from 398 days to 47 means for the 500 certificates of Exercise 7.3: from 459 renewals a year to 3,883 (chapter 7, Cryptography and Trust Infrastructure)
 - The commands that collect certificates from a running server, a key store, a Kubernetes cluster and a Windows server, to start an inventory from (chapter 8, Network and Cloud Security, Residency and Sovereignty)
@@ -115,10 +115,10 @@ The [About page](https://siteq8.github.io/tls-cert-expiry-radar/about/) shows wh
 
 تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
 
-إذا غير منتدى CA/Browser موعدا أو مدة صحح الجدول في الصفحة أولا، ثم صححت بعده الأرقام في فصل التشفير.
+يتبع جدول هذه الصفحة مواعيد منتدى CA/Browser، ومنه يأخذ فصل التشفير مدة صلاحية الشهادات في كل طبعة.
 
 - تقصير عمر الشهادات العامة من 398 يوما إلى 47، وما يعنيه لجهة عندها 500 شهادة: من 459 تجديدا في السنة إلى 3883 (الفصل 5، التشفير)
-- أوامر تجمع الشهادات من خادم يعمل ومن مخزن مفاتيح ومن عنقود Kubernetes ومن خادم Windows، ليبدأ منها الجرد (الفصل 10، أمن الحوسبة السحابية)
+- أوامر تجمع الشهادات من خادم يعمل ومن مخزن مفاتيح ومن عنقود Kubernetes ومن خادم ويندوز، ليبدأ منها الجرد (الفصل 10، أمن الحوسبة السحابية)
 - سبب للانقطاع معروف التاريخ قبل وقوعه، وهو الشهادة التي تنتهي، مع ملف تقويم يذكر بها قبل شهر (الفصل 16، استمرارية الأعمال والتعافي من الكوارث)
 
 في [صفحة عن الأداة](https://siteq8.github.io/tls-cert-expiry-radar/about/ar/) موضع كل إضافة من فصول الكتاب.
