@@ -1,365 +1,281 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TLS Certificate Expiry Radar</title>
-    <meta name="description" content="Monitor and track SSL/TLS certificate expiry dates with interactive radar charts, timeline views, and global mapping.">
-    <meta name="author" content="Ali AlEnezi">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="style.css">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS Cert Expiry Radar: which certificate expires next</title>
+<meta name="description" content="Paste certificates, or a list of names and dates, and see which one expires next. The page reads them in the browser and sends nothing.">
+<meta name="author" content="Ali AlEnezi">
+<style>
+@font-face { font-family: 'Alexandria'; font-weight: 400; font-display: swap; src: url('about/fonts/alexandria-latin-400.woff2') format('woff2'); }
+@font-face { font-family: 'Alexandria'; font-weight: 600; font-display: swap; src: url('about/fonts/alexandria-latin-600.woff2') format('woff2'); }
+:root {
+  color-scheme: dark;
+  --bg: #0b2a3c; --deep: #082130; --panel: #0f3549; --line: #1f4f69; --edge: #6796af; --ink: #eef6fa; --soft: #abc7d6;
+  --expired: #ff937e; --urgent: #ffb347; --soon: #f4e6a1; --later: #8fcbe8; --on: #0b2a3c; --urgent-up: #ffc46f;
+  --ring5: #113e55; --ring4: #144961; --ring3: #18546e; --ring2: #1c607c; --ring1: #216d8b; --mid: #0b2a3c;
+  --sans: 'Alexandria', system-ui, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--sans); }
+h1, h2, p, dl, dd, figure { margin: 0; }
+h1, h2 { font-weight: 600; text-wrap: balance; }
+a { color: var(--urgent); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+button, input, textarea { font: inherit; color: inherit; }
+code { font-family: var(--mono); }
+:focus-visible { outline: 3px solid var(--urgent); outline-offset: 3px; }
+[hidden] { display: none !important; }
+.wrap { width: min(1240px, 100% - 2 * clamp(16px, 4vw, 40px)); margin-inline: auto; }
 
+.top { background: var(--deep); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 24px; min-height: 76px; padding-block: 12px; }
+.brand { display: inline-flex; align-items: center; gap: 12px; color: inherit; font-weight: 600; font-size: 20px; text-decoration: none; }
+.brand img { width: 44px; height: 44px; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.top nav :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: 0; color: var(--soft); font-size: 15px; text-decoration: none; cursor: pointer; }
+.top nav :is(a, button):hover { color: var(--ink); }
+
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 560px); gap: 40px 64px; align-items: center; padding-block: 48px 56px; }
+h1 { font-size: clamp(32px, 1.3rem + 2.3vw, 50px); line-height: 1.15; letter-spacing: -.02em; }
+.lead { margin-top: 16px; color: var(--soft); font-size: 17px; max-width: 56ch; }
+.give { margin-top: 28px; }
+.give label { display: block; margin-bottom: 10px; font-weight: 600; }
+textarea { display: block; width: 100%; height: 236px; padding: 14px 16px; background: var(--deep); border: 1px solid var(--edge); border-radius: 4px; font: 14px/1.7 var(--mono); white-space: pre; overflow: auto; resize: vertical; }
+.acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 20px; background: none; border: 1px solid var(--edge); border-radius: 4px; font-size: 15px; cursor: pointer; }
+.btn:hover { background: var(--panel); }
+.btn:active { background: var(--line); }
+.btn.main { background: var(--urgent); border-color: var(--urgent); color: var(--on); font-weight: 600; }
+.btn.main:hover { background: var(--urgent-up); }
+.said { margin-top: 14px; color: var(--soft); font-size: 15px; }
+.said p + p { margin-top: 4px; }
+.said .bad { color: var(--expired); }
+
+.radar svg { display: block; width: 100%; height: auto; }
+.radar text { font-family: var(--sans); }
+.ring-name { fill: var(--soft); font-size: 13px; text-anchor: middle; dominant-baseline: central; }
+.spot text { fill: var(--on); font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.spot circle { cursor: pointer; }
+.spot.off { opacity: .22; }
+.spot.on circle { stroke: var(--ink); stroke-width: 3; }
+.radar figcaption { min-height: 3.2em; margin-top: 18px; color: var(--soft); font-size: 15px; text-align: center; text-wrap: balance; }
+.radar figcaption b { color: var(--ink); font-weight: 600; }
+.expired { fill: var(--expired); --c: var(--expired); } .urgent { fill: var(--urgent); --c: var(--urgent); } .soon { fill: var(--soon); --c: var(--soon); } .later { fill: var(--later); --c: var(--later); }
+
+.order { padding-block: 56px 64px; background: var(--deep); }
+h2 { font-size: clamp(22px, 1.1rem + .8vw, 28px); line-height: 1.3; }
+.bar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px 32px; margin-top: 24px; }
+.bar > div { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; }
+.field { display: grid; gap: 6px; font-size: 14px; color: var(--soft); }
+.field input { min-height: 46px; padding: 8px 14px; background: var(--bg); border: 1px solid var(--edge); border-radius: 4px; color: var(--ink); font-size: 16px; }
+.field input[type='search'] { width: 250px; }
+.field input[type='number'] { width: 104px; }
+.states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 28px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.states button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-height: 60px; padding: 12px 18px; background: none; border: 0; border-inline-start: 1px solid var(--line); text-align: start; cursor: pointer; }
+.states button:first-child { border-inline-start: 0; }
+.states button:hover { background: var(--bg); }
+.states button[aria-pressed='true'] { background: var(--c); color: var(--on); }
+.states button:focus-visible { outline-offset: -4px; }
+.states b { color: var(--c); font-weight: 600; font-size: 22px; font-variant-numeric: tabular-nums; }
+.states button[aria-pressed='true'] b { color: inherit; }
+table { width: 100%; border-collapse: collapse; }
+.order table { margin-top: 20px; }
+th, td { padding: 14px 24px 14px 0; border-top: 1px solid var(--line); text-align: start; vertical-align: baseline; font-weight: 400; }
+:is(th, td):last-child { padding-inline-end: 0; }
+thead th { border-top: 0; color: var(--soft); font-size: 14px; }
+td { color: var(--soft); font-size: 15px; }
+.num { width: 56px; }
+.num span { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding-inline: 4px; background: var(--c); border-radius: 15px; color: var(--on); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.who { overflow-wrap: anywhere; }
+.who b { display: block; color: var(--ink); font-weight: 600; font-size: 16px; }
+.when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.left { color: var(--c); white-space: nowrap; font-weight: 600; }
+tr.on :is(th, td) { background: var(--bg); }
+.no-key :is(th, td):nth-child(4), .no-issuer :is(th, td):nth-child(3) { display: none; }
+.none { padding-block: 24px; color: var(--soft); }
+
+.take { padding-block: 60px 64px; }
+.take .wrap > p, .steps .wrap > p { max-width: 70ch; margin-top: 10px; color: var(--soft); }
+.take dl { margin-top: 28px; }
+.take dl > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 4px 40px; align-items: baseline; padding-block: 16px; border-top: 1px solid var(--line); }
+.take dt { font-weight: 600; }
+.take dd { font: 14px/1.7 var(--mono); color: var(--soft); overflow-wrap: anywhere; }
+
+.steps { padding-block: 60px 64px; background: var(--panel); }
+.steps .field { margin-top: 28px; justify-items: start; }
+.steps .field input { width: 140px; }
+.steps table { margin-top: 20px; }
+.steps tbody th { font-weight: 600; }
+.steps td { font-size: 16px; font-variant-numeric: tabular-nums; }
+.steps tr.now :is(th, td) { color: var(--urgent); }
+.steps .small { font-size: 15px; margin-top: 20px; }
+
+.foot { padding-block: 32px 40px; color: var(--soft); font-size: 15px; }
+.foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 40px; }
+.foot p { max-width: 76ch; }
+
+@media (max-width: 1000px) {
+  .bench { grid-template-columns: minmax(0, 1fr); padding-block: 40px; }
+  .radar { width: min(100%, 560px); margin-inline: auto; }
+}
+@media (max-width: 760px) {
+  .states { grid-template-columns: 1fr 1fr; }
+  .states button:nth-child(3) { border-inline-start: 0; }
+  .states button:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .field input[type='search'], .bar > div, .bar .find { width: 100%; }
+  .bar .btn { flex: 1; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table, tbody { display: block; }
+  .order tr { display: grid; grid-template-columns: 48px minmax(0, 1fr); padding-block: 14px; border-top: 1px solid var(--line); }
+  .order :is(th, td) { display: block; grid-column: 2; padding: 0; border: 0; width: auto; }
+  .order .num { grid-area: 1 / 1 / 2 / 2; }
+  .order .who { grid-row: 1; }
+  .order td:empty { display: none; }
+  .when::before { content: 'Expires '; }
+  .take dl > div { grid-template-columns: minmax(0, 1fr); }
+  .steps tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; padding-block: 14px; border-top: 1px solid var(--line); }
+  .steps :is(th, td) { display: block; padding: 0; border: 0; }
+  .steps tbody th { grid-column: 1 / -1; }
+  .steps td:nth-child(2) { grid-column: 1 / -1; }
+  .steps td:nth-child(2)::before { content: 'Longest life: '; }
+  .steps td:nth-child(3)::after { content: ' a year'; }
+  .steps td:nth-child(4)::after { content: ' a week'; }
+}
+</style>
+<link rel="icon" type="image/svg+xml" href="about/mark.svg">
+<meta property="og:image" content="https://siteq8.github.io/tls-cert-expiry-radar/about/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="about/guide.css">
 </head>
 <body>
-    <!-- Header -->
-    <header class="header">
-        <nav class="nav container">
-            <div class="nav__brand">
-                <h1 class="nav__logo">🛡️ TLS Radar</h1>
-            </div>
-            
-            <div class="nav__menu" id="nav-menu">
-                <ul class="nav__list">
-                    <li class="nav__item">
-                        <a href="#dashboard" class="nav__link">Dashboard</a>
-                    </li>
-                    <li class="nav__item">
-                        <a href="#timeline" class="nav__link">Timeline</a>
-                    </li>
-                    <li class="nav__item">
-                        <a href="#map" class="nav__link">Map</a>
-                    </li>
-                    <li class="nav__item">
-                        <a href="https://github.com/SiteQ8/tls-cert-expiry-radar" target="_blank" class="nav__link">GitHub</a>
-                    </li>
-                </ul>
-            </div>
-            
-            <div class="nav__toggle" id="nav-toggle">
-                <span></span>
-                <span></span>
-                <span></span>
-            </div>
-            <button class="btn--icon nav__theme-toggle" id="theme-toggle" title="Toggle Dark Mode">🌙</button>
-        </nav>
-    </header>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="about/mark.svg" width="44" height="44" alt=""><span>TLS Cert Expiry Radar</span></a>
+    <nav aria-label="Site">
+      <a href="#take">Commands</a>
+      <a class="sq-l" href="about/"><span data-l="ar" lang="ar">عن الأداة</span><span data-l="en" lang="en">About</span></a>
+      <button type="button" class="sq-l" data-tour><span data-l="ar" lang="ar">جولة</span><span data-l="en" lang="en">Tour</span></button>
+      <a href="https://github.com/SiteQ8/tls-cert-expiry-radar">GitHub</a>
+    </nav>
+  </div>
+</header>
 
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="container">
-            <div class="hero__content">
-                <div class="hero__badge">v2.0 — New</div>
-                <h1 class="hero__title">TLS Certificate Expiry Radar</h1>
-                <p class="hero__subtitle">Monitor, track, and manage SSL/TLS certificate expiry dates with powerful visualizations and real-time alerts.</p>
-                <div class="hero__actions">
-                    <button class="btn btn--primary btn--lg" id="scan-btn">
-                        <span class="btn__icon">🔍</span>
-                        Scan Certificates
-                    </button>
-                    <a href="https://github.com/SiteQ8/tls-cert-expiry-radar" target="_blank" class="btn btn--outline btn--lg">
-                        <span class="btn__icon">⭐</span>
-                        Star on GitHub
-                    </a>
-                </div>
-            </div>
+<main>
+  <section class="wrap bench">
+    <div>
+      <h1>Which certificate expires next?</h1>
+      <p class="lead">Paste certificates, or a list of names and dates, and see each one by the days it has left. The page reads them itself and sends nothing anywhere.</p>
+      <div class="give">
+        <label for="box">Certificates in PEM, or one line for each: name, date, issuer</label>
+        <textarea id="box" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        <div class="acts">
+          <button type="button" class="btn main" id="open">Open files</button>
+          <button type="button" class="btn" id="clear">Clear</button>
+          <button type="button" class="btn" id="sample">Sample</button>
+          <input type="file" id="files" multiple accept=".pem,.crt,.cer,.der,.txt,.csv" hidden>
         </div>
-    </section>
-
-    <!-- Domain Scanner -->
-    <section class="scanner" id="scanner">
-        <div class="container">
-            <p class="demo-note" role="note">Demo data: the results shown here are hardcoded samples that only show how the tool works, and the quick scanner returns random values rather than real lookups. Every brand, domain and organisation in them is fictional.</p>
-            <div class="scanner__box">
-                <h3 class="scanner__title">🔍 Quick Domain Scanner</h3>
-                <p class="scanner__desc">Enter domains to check their TLS certificate status (comma-separated)</p>
-                <div class="scanner__input-row">
-                    <input type="text" class="scanner__input" id="domain-input" placeholder="e.g. google.com, github.com, cloudflare.com" />
-                    <button class="btn btn--primary" id="scanner-go">Scan</button>
-                </div>
-                <div class="scanner__results" id="scanner-results"></div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Stats Bar -->
-    <section class="stats">
-        <div class="container">
-            <div class="stats__grid">
-                <div class="stat-card">
-                    <div class="stat-card__icon stat-card__icon--total">📊</div>
-                    <div class="stat-card__content">
-                        <div class="stat-card__number" id="total-certs">12</div>
-                        <div class="stat-card__label">Total Certificates</div>
-                    </div>
-                </div>
-                
-                <div class="stat-card">
-                    <div class="stat-card__icon stat-card__icon--safe">✅</div>
-                    <div class="stat-card__content">
-                        <div class="stat-card__number" id="safe-certs">5</div>
-                        <div class="stat-card__label">Safe (&gt;60 days)</div>
-                    </div>
-                </div>
-                
-                <div class="stat-card">
-                    <div class="stat-card__icon stat-card__icon--warning">⚠️</div>
-                    <div class="stat-card__content">
-                        <div class="stat-card__number" id="warning-certs">4</div>
-                        <div class="stat-card__label">Warning (30-60 days)</div>
-                    </div>
-                </div>
-                
-                <div class="stat-card">
-                    <div class="stat-card__icon stat-card__icon--critical">🚨</div>
-                    <div class="stat-card__content">
-                        <div class="stat-card__number" id="critical-certs">3</div>
-                        <div class="stat-card__label">Critical (&lt;30 days)</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Radar Dashboard -->
-    <section id="dashboard" class="dashboard">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="section-title">Certificate Expiry Radar</h2>
-                <p class="section-subtitle">Visual overview of certificate health across your infrastructure</p>
-            </div>
-            
-            <div class="dashboard__content">
-                <div class="dashboard__charts-row">
-                    <div class="radar-container">
-                        <h3 class="chart__title">Expiry Status Radar</h3>
-                        <canvas id="radar-chart"></canvas>
-                    </div>
-                    <div class="doughnut-container">
-                        <h3 class="chart__title">Status Distribution</h3>
-                        <canvas id="doughnut-chart"></canvas>
-                    </div>
-                </div>
-                
-                <div class="dashboard__bar-section">
-                    <h3 class="chart__title">Days Until Expiry by Certificate</h3>
-                    <div class="bar-container">
-                        <canvas id="bar-chart"></canvas>
-                    </div>
-                </div>
-                
-                <div class="dashboard__sidebar">
-                    <div class="legend">
-                        <h3 class="legend__title">Status Legend</h3>
-                        <div class="legend__items">
-                            <div class="legend__item">
-                                <span class="legend__color legend__color--safe"></span>
-                                <span class="legend__label">Safe (&gt;60 days)</span>
-                            </div>
-                            <div class="legend__item">
-                                <span class="legend__color legend__color--warning"></span>
-                                <span class="legend__label">Warning (30-60 days)</span>
-                            </div>
-                            <div class="legend__item">
-                                <span class="legend__color legend__color--critical"></span>
-                                <span class="legend__label">Critical (&lt;30 days)</span>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="quick-actions">
-                        <h3 class="quick-actions__title">Quick Actions</h3>
-                        <button class="btn btn--secondary btn--sm btn--full-width" id="export-csv">
-                            📥 Export CSV
-                        </button>
-                        <button class="btn btn--secondary btn--sm btn--full-width" id="configure-alerts">
-                            🔔 Configure Alerts
-                        </button>
-                        <button class="btn btn--secondary btn--sm btn--full-width" id="refresh-data">
-                            🔄 Refresh Data
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Timeline Section -->
-    <section id="timeline" class="timeline">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="section-title">Certificate Timeline</h2>
-                <p class="section-subtitle">Detailed view of certificates sorted by expiry urgency</p>
-            </div>
-            
-            <div class="timeline__controls">
-                <input type="text" class="timeline__search" id="timeline-search" placeholder="🔍 Search domains...">
-                <select class="timeline__filter" id="timeline-filter">
-                    <option value="all">All Status</option>
-                    <option value="critical">🚨 Critical</option>
-                    <option value="warning">⚠️ Warning</option>
-                    <option value="safe">✅ Safe</option>
-                </select>
-                <select class="timeline__sort" id="timeline-sort">
-                    <option value="urgency">Sort: Most Urgent</option>
-                    <option value="domain">Sort: Domain A-Z</option>
-                    <option value="issuer">Sort: Issuer</option>
-                </select>
-            </div>
-            
-            <div class="timeline__content" id="timeline-content">
-                <!-- Certificate cards will be populated by JavaScript -->
-            </div>
-        </div>
-    </section>
-
-    <!-- Map Section -->
-    <section id="map" class="map-section">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="section-title">Global Certificate Distribution</h2>
-                <p class="section-subtitle">Interactive map showing certificate locations worldwide</p>
-            </div>
-            
-            <div class="map-container">
-                <div id="certificate-map"></div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Features Grid -->
-    <section class="features">
-        <div class="container">
-            <div class="section-header">
-                <h2 class="section-title">Features</h2>
-                <p class="section-subtitle">Everything you need to monitor certificate health</p>
-            </div>
-            
-            <div class="features__grid">
-                <div class="feature-card">
-                    <div class="feature-card__icon">📡</div>
-                    <h3 class="feature-card__title">Real-time Monitoring</h3>
-                    <p class="feature-card__description">Continuously monitor certificate expiry dates with automatic updates and notifications.</p>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-card__icon">🎯</div>
-                    <h3 class="feature-card__title">Visual Radar</h3>
-                    <p class="feature-card__description">Interactive radar chart provides instant visual overview of certificate health status.</p>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-card__icon">🌍</div>
-                    <h3 class="feature-card__title">Global Mapping</h3>
-                    <p class="feature-card__description">See certificate distribution across your global infrastructure on an interactive map.</p>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-card__icon">📱</div>
-                    <h3 class="feature-card__title">Mobile First</h3>
-                    <p class="feature-card__description">Fully responsive design optimized for mobile devices with touch-friendly controls.</p>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-card__icon">📊</div>
-                    <h3 class="feature-card__title">Export &amp; Reports</h3>
-                    <p class="feature-card__description">Export certificate data to CSV and generate detailed reports for compliance.</p>
-                </div>
-                
-                <div class="feature-card">
-                    <div class="feature-card__icon">🔔</div>
-                    <h3 class="feature-card__title">Smart Alerts</h3>
-                    <p class="feature-card__description">Configure intelligent alerts to notify you before certificates expire.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="container">
-            <div class="footer__content">
-                <div class="footer__section">
-                    <h3 class="footer__title">TLS Certificate Expiry Radar</h3>
-                    <p class="footer__description">Open-source certificate monitoring solution for modern infrastructure.</p>
-                </div>
-                
-                <div class="footer__section">
-                    <h4 class="footer__subtitle">Links</h4>
-                    <ul class="footer__links">
-                        <li><a href="#dashboard" class="footer__link">Dashboard</a></li>
-                        <li><a href="#timeline" class="footer__link">Timeline</a></li>
-                        <li><a href="#map" class="footer__link">Map</a></li>
-                        <li><a href="https://github.com/SiteQ8/tls-cert-expiry-radar" target="_blank" class="footer__link">GitHub Repository</a></li>
-                    </ul>
-                </div>
-                
-                <div class="footer__section">
-                    <h4 class="footer__subtitle">Contact</h4>
-                    <div class="footer__contact">
-                        <p class="footer__contact-item">
-                            <strong>Ali AlEnezi</strong>
-                        </p>
-                        <p class="footer__contact-item">
-                            📧 <a href="mailto:Site@hotmail.com" class="footer__link">Site@hotmail.com</a>
-                        </p>
-                        <p class="footer__contact-item">
-                            💼 <a href="https://www.linkedin.com/in/alenizi/" target="_blank" class="footer__link">LinkedIn Profile</a>
-                        </p>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="footer__bottom">
-                <p class="footer__copyright">
-                    &copy; 2026 Ali AlEnezi (@SiteQ8). Licensed under MIT License. v2.0
-                </p>
-            </div>
-        </div>
-    </footer>
-
-    <!-- Loading Overlay -->
-    <div class="loading-overlay" id="loading-overlay">
-        <div class="loading-spinner">
-            <div class="spinner"></div>
-            <p>Scanning certificates...</p>
-        </div>
+        <div class="said" id="said" role="status"></div>
+      </div>
     </div>
+    <figure class="radar" id="radar">
+      <svg role="img"></svg>
+      <figcaption id="cap"></figcaption>
+    </figure>
+  </section>
 
-    <!-- Alert Configuration Modal -->
-    <div class="modal" id="alert-modal">
-        <div class="modal__overlay"></div>
-        <div class="modal__content">
-            <div class="modal__header">
-                <h3 class="modal__title">Configure Alerts</h3>
-                <button class="modal__close" id="modal-close">&times;</button>
-            </div>
-            <div class="modal__body">
-                <div class="form-group">
-                    <label class="form-label" for="warning-threshold">Warning Threshold (days)</label>
-                    <input type="number" class="form-control" id="warning-threshold" value="60" min="1" max="365">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="critical-threshold">Critical Threshold (days)</label>
-                    <input type="number" class="form-control" id="critical-threshold" value="30" min="1" max="365">
-                </div>
-                <div class="form-group">
-                    <label class="form-label" for="email-notifications">
-                        <input type="checkbox" id="email-notifications" checked>
-                        Enable email notifications
-                    </label>
-                </div>
-            </div>
-            <div class="modal__footer">
-                <button class="btn btn--secondary" id="modal-cancel">Cancel</button>
-                <button class="btn btn--primary" id="save-alerts">Save Settings</button>
-            </div>
+  <section class="order" id="order" aria-labelledby="order-h">
+    <div class="wrap">
+      <h2 id="order-h">In the order they expire</h2>
+      <div class="bar">
+        <div>
+          <label class="field find">Search<input type="search" id="q" placeholder="Name or issuer" autocomplete="off"></label>
+          <label class="field">Urgent, in days<input type="number" id="urgent" min="1" max="398" value="30"></label>
+          <label class="field">Soon, in days<input type="number" id="soon" min="2" max="730" value="60"></label>
         </div>
+        <div>
+          <button type="button" class="btn" id="csv">CSV file</button>
+          <button type="button" class="btn" id="ics">Calendar file</button>
+        </div>
+      </div>
+      <div class="states" id="states" role="group" aria-label="Show only"></div>
+      <table>
+        <thead><tr><th class="num" scope="col">No.</th><th scope="col">Certificate</th><th scope="col">Issuer</th><th scope="col">Key</th><th scope="col">Expires</th><th scope="col">Left</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="none" id="none" hidden></p>
     </div>
+  </section>
 
-    <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="app.js"></script>
+  <section class="take" id="take" aria-labelledby="take-h">
+    <div class="wrap">
+      <h2 id="take-h">Take the certificates from your own servers</h2>
+      <p>Run these only on servers you own or have written permission to test, then paste what they print into the box. A certificate is public and its private key is not, so leave the key where it is.</p>
+      <dl>
+        <div><dt>A running server</dt><dd>openssl s_client -connect www.bank.example:443 -servername www.bank.example &lt;/dev/null | openssl x509</dd></div>
+        <div><dt>A P12 or PFX file</dt><dd>openssl pkcs12 -in store.p12 -nokeys</dd></div>
+        <div><dt>A Java key store</dt><dd>keytool -list -rfc -keystore store.jks</dd></div>
+        <div><dt>A Kubernetes cluster</dt><dd>kubectl get secrets -A --field-selector type=kubernetes.io/tls -o jsonpath='{range .items[*]}{.data.tls\.crt}{"\n"}{end}' | while read -r c; do echo "$c" | base64 -d; done</dd></div>
+        <div><dt>A Windows server</dt><dd>Get-ChildItem Cert:\LocalMachine\My | ForEach-Object { '{0}, {1:yyyy-MM-dd}' -f $_.GetNameInfo('SimpleName', $false), $_.NotAfter }</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="steps" id="steps" aria-labelledby="steps-h">
+    <div class="wrap">
+      <h2 id="steps-h">Shorter lives, more renewals</h2>
+      <p>The CA/Browser Forum shortens the life of public certificates in steps, set out in Ballot SC-081v3. Put in the number you hold and see how much renewal work each step brings.</p>
+      <label class="field">Public certificates you hold<input type="number" id="count" min="1" max="1000000" value="500"></label>
+      <table>
+        <thead><tr><th scope="col">Issued</th><th scope="col">Longest life</th><th scope="col">Renewals a year</th><th scope="col">Renewals a week</th></tr></thead>
+        <tbody id="stepRows"></tbody>
+      </table>
+      <p class="small">The count lets each certificate run to its last day, so renewing earlier adds to it. The certificates of an internal authority are outside the ballot.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>The page shows what you give it. It connects to no server, does not watch anything while it is closed and sends no alerts, so take the calendar file if you want to be reminded.</p>
+    <p>MIT licence</p>
+  </div>
+</footer>
+<script src="cert.js"></script>
+<script src="radar.js"></script>
+<!-- guide -->
+<dialog class="sq sq-notice" id="sq-notice" aria-labelledby="sq-nh" aria-describedby="sq-np">
+  <div class="sq-in">
+    <img src="about/mark.svg" width="52" height="52" alt="">
+    <h2 id="sq-nh"><span data-l="ar" lang="ar" dir="rtl">تنويه</span><span data-l="en" lang="en" dir="ltr">Disclaimer</span></h2>
+    <p id="sq-np"><span data-l="ar" lang="ar" dir="rtl">TLS Cert Expiry Radar عمل مستقل لعلي العنزي، وهو يقرأ الشهادات التي تعطيه إياها ولا يتصل بأي خادم ولا يرسل تنبيها ولا يفحص سلسلة الشهادة، فلا تجمع الشهادات إلا من أنظمة تملكها أو معك إذن مكتوب بفحصها.</span><span data-l="en" lang="en" dir="ltr">TLS Cert Expiry Radar is independent work by Ali AlEnezi. It reads the certificates you give it, connects to no server, sends no alerts and does not check the chain. Collect certificates only from systems you own or have written permission to test.</span></p>
+    <div class="sq-go">
+      <button type="button" class="sq-btn" data-enter autofocus><span data-l="ar" lang="ar" dir="rtl">ابدأ الاستخدام</span><span data-l="en" lang="en" dir="ltr">Continue</span></button>
+      <button type="button" class="sq-text" data-tour><span data-l="ar" lang="ar" dir="rtl">جولة في الأداة</span><span data-l="en" lang="en" dir="ltr">Take the tour</span></button>
+      <button type="button" class="sq-text" data-sq-lang><span data-l="ar" lang="ar" dir="rtl">English</span><span data-l="en" lang="en" dir="ltr">العربية</span></button>
+    </div>
+  </div>
+</dialog>
+<dialog class="sq sq-tour" id="sq-tour" aria-label="جولة في الأداة | A tour of the tool">
+  <div class="sq-ring" aria-hidden="true"></div>
+  <div class="sq-card">
+    <p class="sq-n"></p>
+    <div aria-live="polite">
+      <div class="sq-step" data-at=".give" hidden><h2><span data-l="ar" lang="ar" dir="rtl">الصندوق</span><span data-l="en" lang="en" dir="ltr">The box</span></h2><p><span data-l="ar" lang="ar" dir="rtl">الصق شهاداتك أو قائمتك فوق العينة، أو افتح الملفات نفسها.</span><span data-l="en" lang="en" dir="ltr">Paste your certificates or a list over the sample, or open the files themselves.</span></p></div>
+      <div class="sq-step" data-at="#radar" hidden><h2><span data-l="ar" lang="ar" dir="rtl">الرادار</span><span data-l="en" lang="en" dir="ltr">The radar</span></h2><p><span data-l="ar" lang="ar" dir="rtl">المركز هو اليوم، وكلما اقتربت الشهادة منه اقترب موعد انتهائها.</span><span data-l="en" lang="en" dir="ltr">The centre is today. The nearer a certificate stands to it the sooner it ends.</span></p></div>
+      <div class="sq-step" data-at=".bar" hidden><h2><span data-l="ar" lang="ar" dir="rtl">الأيام والملفات</span><span data-l="en" lang="en" dir="ltr">Days and files</span></h2><p><span data-l="ar" lang="ar" dir="rtl">حدد كم يوما تعد عاجلة وكم يوما تعد قريبة، ثم خذ القائمة في ملف CSV أو ملف تقويم.</span><span data-l="en" lang="en" dir="ltr">Set how many days count as urgent and as soon, then take the list as a CSV or a calendar file.</span></p></div>
+      <div class="sq-step" data-at="#states" hidden><h2><span data-l="ar" lang="ar" dir="rtl">المجموعات الأربع</span><span data-l="en" lang="en" dir="ltr">The four groups</span></h2><p><span data-l="ar" lang="ar" dir="rtl">اضغط على مجموعة لترى شهاداتها وحدها، واضغط عليها مرة ثانية لترى الكل.</span><span data-l="en" lang="en" dir="ltr">Press a group to see its certificates alone and press it again to see them all.</span></p></div>
+      <div class="sq-step" data-at="#take dl" hidden><h2><span data-l="ar" lang="ar" dir="rtl">من أين تأتي الشهادات</span><span data-l="en" lang="en" dir="ltr">Where certificates come from</span></h2><p><span data-l="ar" lang="ar" dir="rtl">أمر لكل نوع من الخوادم، تشغله على أنظمتك ثم تلصق ما يطبعه.</span><span data-l="en" lang="en" dir="ltr">One command for each kind of server. Run it on your own systems and paste what it prints.</span></p></div>
+      <div class="sq-step" data-at="#steps table" hidden><h2><span data-l="ar" lang="ar" dir="rtl">التجديدات</span><span data-l="en" lang="en" dir="ltr">Renewals</span></h2><p><span data-l="ar" lang="ar" dir="rtl">اكتب عدد شهاداتك لترى كم تجديدا تحتاج في السنة عند كل خطوة.</span><span data-l="en" lang="en" dir="ltr">Put in how many you hold to see the renewals a year at each step.</span></p></div>
+    </div>
+    <div class="sq-go">
+      <button type="button" class="sq-btn" data-next><span class="more"><span data-l="ar" lang="ar" dir="rtl">التالي</span><span data-l="en" lang="en" dir="ltr">Next</span></span><span class="last"><span data-l="ar" lang="ar" dir="rtl">إنهاء</span><span data-l="en" lang="en" dir="ltr">Done</span></span></button>
+      <button type="button" class="sq-text" data-back><span data-l="ar" lang="ar" dir="rtl">السابق</span><span data-l="en" lang="en" dir="ltr">Back</span></button>
+      <button type="button" class="sq-text" data-end><span data-l="ar" lang="ar" dir="rtl">إنهاء الجولة</span><span data-l="en" lang="en" dir="ltr">End the tour</span></button>
+    </div>
+  </div>
+</dialog>
+<script src="about/guide.js" data-key="tls-cert-expiry-radar-notice" defer></script>
+<!-- /guide -->
 </body>
 </html>
