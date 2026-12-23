@@ -24,38 +24,40 @@
   }
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
-  // ---- the radar: distance is time, the angle only keeps the order
+  // ---- the radar: distance from the centre is time, the angle only keeps the order
   function draw() {
     svg.textContent = '';
     var w = Math.round($('#radar').clientWidth), wide = w > 440, mid = w / 2, R = mid - 14, l = limits();
-    var edges = [0, l[0], l[1]].concat([90, 180, 398].filter(function (d) { return d > l[1]; })), n = edges.length - 1, core = 0.17;
+    var edges = [0, l[0], l[1]].concat([90, 180, 398].filter(function (d) { return d > l[1]; })), n = edges.length - 1, core = wide ? 0.17 : 0.21;
     var rad = edges.map(function (d, i) { return R * (core + (1 - core) * Math.pow(i / n, 0.75)); });
     function far(d) {
       for (var i = 0; i < n; i++) if (d < edges[i + 1]) return rad[i] + (rad[i + 1] - rad[i]) * (d - edges[i]) / (edges[i + 1] - edges[i]);
       return R;
     }
     svg.setAttribute('viewBox', '0 0 ' + w + ' ' + w);
-    for (var i = n; i > 0; i--) svg.appendChild(shape('circle', { cx: mid, cy: mid, r: rad[i], fill: 'var(--ring' + Math.max(1, 5 - (n - i)) + ')' }));
+    svg.appendChild(shape('circle', { cx: mid, cy: mid, r: R }, 'disc'));
+    svg.appendChild(shape('circle', { cx: mid, cy: mid, r: rad[1] }, 'near'));
+    for (var i = 1; i <= n; i++) svg.appendChild(shape('circle', { cx: mid, cy: mid, r: rad[i] }, i === n ? 'ring edge' : 'ring'));
 
     var live = items.filter(function (c) { return c.until >= now; }), dead = items.length - live.length;
     var at = live.map(function (c) { return Math.max(far(Cert.days(c, now)), rad[0] + (wide ? 18 : 14)); }), sum = at.reduce(function (a, r) { return a + 1 / r; }, 0);
     var gap = 0.42, room = live.length ? (Math.PI * 2 - gap) / sum : 0, size = Math.max(3, Math.min(wide ? 14 : 11, room * 0.44)), turn = gap / 2;
 
-    svg.appendChild(shape('circle', { cx: mid, cy: mid, r: rad[0], fill: dead ? 'var(--expired)' : 'var(--mid)' }));
-    [[dead ? String(dead) : 'today', dead ? -7 : 0, dead ? 22 : 14], [dead ? 'expired' : '', 12, 12]].forEach(function (t) {
-      var s = shape('text', { x: mid, y: mid + t[1], fill: dead ? 'var(--on)' : 'var(--ink)', 'font-size': t[2], 'font-weight': 600, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
-      s.textContent = t[0]; svg.appendChild(s);
+    svg.appendChild(shape('circle', { cx: mid, cy: mid, r: rad[0] }, dead ? 'core late' : 'core'));
+    (dead ? [[String(dead), -8, 'core-n late'], ['expired', 13, 'core-w late']] : [['today', 0, 'core-w']]).forEach(function (t) {
+      var s = shape('text', { x: mid, y: mid + t[1] }, t[2]); s.textContent = t[0]; svg.appendChild(s);
     });
     for (i = 1; i <= n; i++) {
-      var name = shape('text', { x: mid, y: mid - rad[i] + 12 }, 'ring-name');
-      name.textContent = edges[i] + (i === n && wide ? ' days or more' : i === 1 ? ' days' : ''); svg.appendChild(name);
+      var name = shape('text', { x: mid, y: mid - rad[i] + 13 }, i === 1 ? 'ring-name in' : 'ring-name');
+      name.textContent = edges[i] + (i === n && wide ? ' or more' : i === 1 ? ' days' : ''); svg.appendChild(name);
     }
     live.forEach(function (c, k) {
       turn += room / at[k] / 2;
-      var g = shape('g', { transform: 'translate(' + (mid + Math.sin(turn) * at[k]).toFixed(1) + ' ' + (mid - Math.cos(turn) * at[k]).toFixed(1) + ')' }, 'spot' + (wanted(c) ? '' : ' off'));
+      svg.appendChild(shape('path', { d: 'M' + (mid + Math.sin(turn) * rad[0]).toFixed(1) + ' ' + (mid - Math.cos(turn) * rad[0]).toFixed(1) + 'L' + (mid + Math.sin(turn) * at[k]).toFixed(1) + ' ' + (mid - Math.cos(turn) * at[k]).toFixed(1) }, 'ray ' + of(c)));
+      var g = shape('g', { transform: 'translate(' + (mid + Math.sin(turn) * at[k]).toFixed(1) + ' ' + (mid - Math.cos(turn) * at[k]).toFixed(1) + ')' }, 'spot ' + of(c) + (wanted(c) ? '' : ' off'));
       turn += room / at[k] / 2;
-      g.appendChild(shape('circle', { r: size.toFixed(1) }, of(c)));
-      if (size >= 9) { var t = shape('text', { 'font-size': size > 12 ? 14 : 11 }); t.textContent = c.no; g.appendChild(t); }
+      g.appendChild(shape('circle', { r: size.toFixed(1) }));
+      if (size >= 9) { var t = shape('text', { 'font-size': size > 12 ? 14 : 12 }); t.textContent = c.no; g.appendChild(t); }
       g.addEventListener('mouseenter', function () { point(c); }); g.addEventListener('mouseleave', function () { point(null); });
       g.addEventListener('click', function () { point(c); if (c.row) c.row.scrollIntoView({ block: 'center' }); });
       c.spot = g; svg.appendChild(g);
